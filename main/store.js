@@ -29,12 +29,13 @@ const DEFAULT = () => ({
   settings: {
     name: '',
     team: '',
-    ai: { provider: 'gemini', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
+    ai: { provider: 'gemini', geminiKey: '', geminiModel: 'gemini-3.5-flash-lite' },
     google: { clientId: '', clientSecret: '' },
     accounts: [],
     pomodoro: { work: 25, short: 5, long: 15, every: 4 },
     notify: { eventMin: 10, sound: true },
     autoRoutine: true,
+    autoUpdate: true,
     carryOver: true,
     runInBackground: true,
     theme: 'system'

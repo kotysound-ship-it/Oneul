@@ -1,34 +1,74 @@
-// AI 호출: Google Gemini(무료 API 키) 또는 Ollama(내 컴퓨터에서 도는 무료 모델).
-// 공급자가 'rules' 이거나 호출이 실패하면 규칙 기반 로직으로 되돌아간다.
+// AI 호출: Google Gemini (무료 API 키).
+// 키가 없거나 호출이 실패하면 규칙 기반 로직으로 되돌아간다.
+// Google 이 모델을 종료하면(예: "no longer available") 쓸 수 있는 최신 무료 모델을 찾아 자동으로 바꾼다.
 const L = require('../src/logic.js');
 
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+const RETIRED = /no longer available|not found|is not supported|not available|deprecated|unknown model/i;
+let onModelChange = () => {};
+const setModelListener = (fn) => { onModelChange = fn; };
+
 async function callGemini(cfg, prompt) {
-  const model = cfg.geminiModel || 'gemini-2.5-flash';
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  const model = cfg.geminiModel || DEFAULT_MODEL;
+  const r = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }),
     signal: AbortSignal.timeout(60000)
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error?.message || `Gemini 오류 ${r.status}`);
+  if (!r.ok) { const e = new Error(j.error?.message || `Gemini 오류 ${r.status}`); e.status = r.status; throw e; }
   return j.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
 }
 
-async function callOllama(cfg, prompt) {
-  const base = (cfg.ollamaUrl || 'http://127.0.0.1:11434').replace(/\/$/, '');
-  const r = await fetch(`${base}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: cfg.ollamaModel, stream: false, format: 'json', options: { temperature: 0.2 }, messages: [{ role: 'user', content: prompt }] }),
-    signal: AbortSignal.timeout(180000)
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `Ollama 오류 ${r.status}`);
-  return j.message?.content || '';
+// 이 키로 쓸 수 있는 텍스트용 flash 모델 목록 (좋은 순서로 정렬)
+async function listModels(key) {
+  const names = [];
+  let token = '';
+  do {
+    const r = await fetch(`${API}/models?pageSize=200${token ? '&pageToken=' + token : ''}`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(20000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error?.message || `Gemini 오류 ${r.status}`); e.status = r.status; throw e; }
+    for (const m of j.models || []) if ((m.supportedGenerationMethods || []).includes('generateContent')) names.push(m.name.replace('models/', ''));
+    token = j.nextPageToken || '';
+  } while (token);
+  return rankModels(names);
+}
+function rankModels(names) {
+  const ok = names.filter((n) => /^gemini-/.test(n) && /flash/.test(n) && !/(tts|image|audio|live|embed|vision|computer|robotics|native)/.test(n));
+  const ver = (n) => parseFloat((n.match(/^gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+  const pre = (n) => /(preview|exp|latest|-\d{2}-\d{2})/.test(n);
+  // 정식판 → 높은 버전 → flash-lite(무료 한도가 가장 넉넉) 순
+  return [...new Set(ok)].sort((a, b) => pre(a) - pre(b) || ver(b) - ver(a) || /lite/.test(b) - /lite/.test(a) || a.localeCompare(b));
 }
 
-const useAI = (cfg) => !!cfg && ((cfg.provider === 'gemini' && !!cfg.geminiKey) || cfg.provider === 'ollama');
+// 사람이 읽을 수 있는 오류 문장
+function friendly(e) {
+  const m = String(e?.message || e);
+  if (/api key not valid|API_KEY_INVALID|invalid api key/i.test(m)) return 'API 키가 올바르지 않아요. 키를 다시 복사해서 붙여넣어 주세요.';
+  if (e?.status === 429 || /quota|rate limit|resource.?exhausted/i.test(m)) return '무료 사용 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요. 그동안은 키워드 규칙으로 분류해요.';
+  if (e?.status === 403 || /permission|denied/i.test(m)) return '이 키로는 Gemini를 쓸 수 없어요. AI Studio에서 새 키를 만들어 주세요.';
+  if (RETIRED.test(m)) return '선택한 모델을 더 이상 쓸 수 없어요. 연결 테스트를 누르면 쓸 수 있는 모델로 바꿔요.';
+  if (/fetch failed|network|ENOTFOUND|timeout|aborted/i.test(m)) return '인터넷 연결을 확인해 주세요.';
+  return m;
+}
+
+// 모델이 종료됐으면 쓸 수 있는 모델로 바꿔 한 번 더 시도한다.
+async function generate(cfg, prompt) {
+  try { return await callGemini(cfg, prompt); }
+  catch (e) {
+    if (!RETIRED.test(e.message) && e.status !== 404) throw e;
+    const cands = (await listModels(cfg.geminiKey)).filter((m) => m !== cfg.geminiModel).slice(0, 3);
+    for (const m of cands) {
+      try { const out = await callGemini({ ...cfg, geminiModel: m }, prompt); cfg.geminiModel = m; onModelChange(m); return out; }
+      catch (e2) { if (!RETIRED.test(e2.message) && e2.status !== 404) throw e2; }
+    }
+    throw e;
+  }
+}
+
+const useAI = (cfg) => !!cfg && cfg.provider === 'gemini' && !!cfg.geminiKey;
 
 function parseJSON(s) {
   try { return JSON.parse(s); } catch (e) {}
@@ -38,12 +78,9 @@ function parseJSON(s) {
 }
 
 async function ask(cfg, prompt) {
-  if (cfg.provider === 'gemini') {
-    if (!cfg.geminiKey) throw new Error('Gemini API 키가 없어요');
-    return parseJSON(await callGemini(cfg, prompt));
-  }
-  if (cfg.provider === 'ollama') return parseJSON(await callOllama(cfg, prompt));
-  throw new Error('rules');
+  if (!useAI(cfg)) throw new Error('Gemini API 키가 없어요');
+  try { return parseJSON(await generate(cfg, prompt)); }
+  catch (e) { const f = new Error(friendly(e)); f.status = e.status; throw f; }
 }
 
 // 할 일 여러 개를 한 번에 분류·우선순위화
@@ -120,23 +157,16 @@ ${r1.report}
 }
 
 async function test(cfg) {
-  if (cfg.provider === 'rules') return { ok: true, message: '규칙 기반 분류를 쓰고 있어요. 인터넷과 API 키가 필요 없어요.' };
+  if (!cfg.geminiKey) return { ok: false, message: 'API 키를 먼저 붙여넣어 주세요.' };
   try {
-    const o = await ask(cfg, '다음 JSON을 그대로 돌려줘: {"ok":true}');
-    let models = [];
-    if (cfg.provider === 'gemini') {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': cfg.geminiKey } });
-      const j = await r.json();
-      models = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace('models/', ''));
-    } else {
-      const r = await fetch(`${cfg.ollamaUrl.replace(/\/$/, '')}/api/tags`);
-      const j = await r.json();
-      models = (j.models || []).map((m) => m.name);
-    }
-    return { ok: !!o, message: '연결 성공', models };
+    const models = await listModels(cfg.geminiKey); // 키 확인도 겸한다
+    if (!models.length) return { ok: false, message: '이 키로 쓸 수 있는 Gemini 모델이 없어요.' };
+    const model = models.includes(cfg.geminiModel) ? cfg.geminiModel : models[0];
+    const o = parseJSON(await callGemini({ ...cfg, geminiModel: model }, '다음 JSON을 그대로 돌려줘: {"ok":true}'));
+    return { ok: !!o, model, models, changed: model !== cfg.geminiModel, message: `연결됐어요 · ${model}${model !== cfg.geminiModel ? ' (쓸 수 있는 모델로 자동 변경)' : ''}` };
   } catch (e) {
-    return { ok: false, message: e.message };
+    return { ok: false, message: friendly(e) };
   }
 }
 
-module.exports = { useAI, classify, polishReport, meeting, test };
+module.exports = { useAI, classify, polishReport, meeting, test, setModelListener, rankModels, DEFAULT_MODEL };

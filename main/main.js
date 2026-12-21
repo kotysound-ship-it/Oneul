@@ -5,6 +5,7 @@ const fs = require('fs');
 const store = require('./store');
 const ai = require('./ai');
 const g = require('./google');
+const upd = require('./updater');
 
 // 데이터 폴더·실행 파일은 영문(Oneul), 사용자에게 보이는 이름은 '오늘정리'
 app.setName('Oneul');
@@ -35,11 +36,14 @@ function createWindow() {
   if (process.env.DAYLOG_SHOT) {
     win.webContents.on('did-finish-load', async () => {
       const views = (process.env.DAYLOG_VIEWS || 'today').split(',');
+      if (process.env.DAYLOG_SIZE) { const [w, h] = process.env.DAYLOG_SIZE.split('x').map(Number); win.setMinimumSize(400, 300); win.setSize(w, h); }
+      let i = 0;
       for (const v of views) {
-        await win.webContents.executeJavaScript(`document.querySelector('[data-view="${v.split(':')[0]}"]')?.click(); ${v.includes(':') ? decodeURIComponent(v.split(':')[1]) : ''}`).catch(() => {});
-        await new Promise((r) => setTimeout(r, 900));
+        const [name, js] = v.split(':');
+        await win.webContents.executeJavaScript(`document.querySelector('.modal-bg')?.remove(); document.querySelector('[data-view="${name}"]')?.click(); ${js ? decodeURIComponent(js) : ''}`).catch((e) => console.error(e));
+        await new Promise((r) => setTimeout(r, 1200));
         const img = await win.webContents.capturePage();
-        fs.writeFileSync(path.join(process.env.DAYLOG_SHOT, v.split(':')[0] + '.png'), img.toPNG());
+        fs.writeFileSync(path.join(process.env.DAYLOG_SHOT, `${String(i++).padStart(2, '0')}-${name}.png`), img.toPNG());
       }
       quitting = true; app.quit();
     });
@@ -97,6 +101,7 @@ ipcMain.handle('data:reveal', () => shell.showItemInFolder(store.FILE()));
 ipcMain.handle('data:export', () => JSON.stringify(stripTokens(store.load()), null, 1));
 
 // ---------- AI ----------
+ai.setModelListener((m) => { store.load().settings.ai.geminiModel = m; persist(); win?.webContents.send('ai-model', m); });
 ipcMain.handle('ai:classify', (_e, items, context) => { const d = store.load(); return ai.classify(d.settings.ai, items, d.categories, context); });
 ipcMain.handle('ai:polish', (_e, text) => ai.polishReport(store.load().settings.ai, text));
 ipcMain.handle('ai:meeting', (_e, m) => ai.meeting(store.load().settings.ai, m));
@@ -154,6 +159,13 @@ function notify(title, body, view) {
 ipcMain.handle('notify', (_e, title, body, view) => notify(title, body, view));
 ipcMain.handle('open', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
+// ---------- 업데이트 ----------
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('upd:state', () => upd.getState());
+ipcMain.handle('upd:check', () => upd.check());
+ipcMain.handle('upd:download', () => upd.download());
+ipcMain.handle('upd:install', () => upd.install());
+
 let gCache = { at: 0, events: [] };
 async function refreshGoogle() {
   const now = new Date(), end = new Date(Date.now() + 36 * 3600000);
@@ -197,6 +209,11 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(ICON);
   setInterval(tick, 20000);
   setTimeout(tick, 3000);
+  upd.init({ send: (st) => win?.webContents.send('update-state', st), beforeInstall: () => { quitting = true; store.flush(); } });
+  // 켜고 10초 뒤, 그리고 6시간마다 새 버전 확인 (설정에서 끌 수 있음)
+  const autoCheck = () => { if (store.load().settings.autoUpdate !== false) upd.check(); };
+  setTimeout(autoCheck, 10000);
+  setInterval(autoCheck, 6 * 3600000);
 });
 app.on('activate', () => show());
 app.on('before-quit', () => { quitting = true; store.flush(); });

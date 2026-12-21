@@ -23,5 +23,10 @@ contextBridge.exposeInMainWorld('api', {
   gRemove: inv('g:remove'),
   notify: inv('notify'),
   open: inv('open'),
-  on: (ch, fn) => { if (['navigate', 'accounts-changed'].includes(ch)) ipcRenderer.on(ch, (_e, ...a) => fn(...a)); }
+  version: inv('app:version'),
+  updState: inv('upd:state'),
+  updCheck: inv('upd:check'),
+  updDownload: inv('upd:download'),
+  updInstall: inv('upd:install'),
+  on: (ch, fn) => { if (['navigate', 'accounts-changed', 'ai-model', 'update-state'].includes(ch)) ipcRenderer.on(ch, (_e, ...a) => fn(...a)); }
 });

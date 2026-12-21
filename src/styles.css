@@ -149,8 +149,8 @@ h1 .q { width: 18px; height: 18px; font-size: 12px; }
 .empty b { display: block; color: var(--t-neutral); font-size: 15px; margin-bottom: 4px; }
 
 /* ---------- 오늘 할 일 ---------- */
-.today { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
-.today.with-report { grid-template-columns: minmax(0, 1fr) 380px; }
+.today-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.today-grid.with-report { grid-template-columns: minmax(0, 1fr) 380px; }
 .datebar { display: flex; align-items: center; gap: 4px; }
 .datebar .d { font-size: 22px; font-weight: 800; color: var(--t-strong); letter-spacing: -0.02em; padding: 0 6px; cursor: pointer; position: relative; }
 .datebar .d input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -200,7 +200,7 @@ h1 .q { width: 18px; height: 18px; font-size: 12px; }
 /* 보고 패널 */
 .report { position: sticky; top: 0; display: flex; flex-direction: column; gap: 12px; }
 .report textarea { min-height: 300px; font-size: 13.5px; line-height: 1.65; font-feature-settings: 'tnum'; }
-.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; }
 .opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--t-neutral); }
 
 /* ---------- 메뉴 / 모달 / 토스트 ---------- */
@@ -258,7 +258,7 @@ h1 .q { width: 18px; height: 18px; font-size: 12px; }
 .tg-head .dh.today b { color: var(--green); }
 .tg-head .ad { grid-column: 2 / -1; display: grid; gap: 2px; padding: 4px 0; }
 .tg-body { display: grid; position: relative; }
-.tg-body .hr { height: 48px; border-top: 1px solid var(--line); font-size: 11px; color: var(--t-alt); padding: 0 8px; text-align: right; transform: translateY(-8px); border: 0; }
+.tg-body .hr { height: 48px; font-size: 11px; color: var(--t-alt); padding: 0 8px 0 0; text-align: right; transform: translateY(-8px); white-space: nowrap; }
 .tg-col { position: relative; border-left: 1px solid var(--line); background-image: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 48px); }
 .tg-col.today { background-color: color-mix(in srgb, var(--green) 4%, transparent); }
 .tg-ev { position: absolute; left: 3px; right: 3px; border-radius: 6px; padding: 4px 6px; font-size: 12px; font-weight: 600; overflow: hidden; background: color-mix(in srgb, var(--c) var(--tint), var(--layer1)); border-left: 3px solid var(--c); cursor: pointer; line-height: 1.35; z-index: 1; }
@@ -342,15 +342,23 @@ h1 .q { width: 18px; height: 18px; font-size: 12px; }
 .help h3 { font-size: 14.5px; font-weight: 700; color: var(--t-strong); margin: 14px 0 6px; }
 .help p, .help li { color: var(--t); line-height: 1.75; }
 .help ol, .help ul { margin: 4px 0; padding-left: 20px; }
-.help code { background: var(--layer3); padding: 1px 6px; border-radius: 4px; font-size: 12.5px; user-select: text; }
+.help code { font-family: inherit; font-weight: 600; white-space: nowrap; background: var(--layer3); padding: 1px 6px; border-radius: 4px; font-size: 12.5px; user-select: text; }
 .help .toc { display: flex; gap: 6px; flex-wrap: wrap; position: sticky; top: 0; background: var(--bg); padding: 4px 0 10px; z-index: 1; }
 .kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; font-size: 12px; font-weight: 700; background: var(--layer1); }
 
 @media (max-width: 1180px) {
-  .today.with-report { grid-template-columns: minmax(0, 1fr); }
+  .today-grid.with-report { grid-template-columns: minmax(0, 1fr); }
   .report { position: static; }
   .hist, .pomo, .cal-side { grid-template-columns: minmax(0, 1fr); }
   .set { grid-template-columns: minmax(0, 1fr); }
   .mt-fields { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- 줄바꿈·찌그러짐 방지 ---------- */
+/* 버튼·토글·칩·세그먼트는 좁아져도 글자가 잘리거나 두 줄이 되지 않게 고정 폭을 지킨다 */
+.btn, .seg, .seg button, .switch, .chip, .badge, .q, .chk, .pri, .colors, .legend button { flex-shrink: 0; }
+.seg button, .badge, .chip, .nav, .opt, .field > label, .lbl, .group-h { white-space: nowrap; }
+.opt { min-height: 36px; }
+.top h1 { white-space: nowrap; }
+.note { word-break: keep-all; overflow-wrap: anywhere; }

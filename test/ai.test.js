@@ -25,7 +25,7 @@ test('Gemini 오류면 규칙으로 대체하고 오류를 알려줌', async () 
   global.fetch = async () => ({ ok: false, status: 429, json: async () => ({ error: { message: 'quota exceeded' } }) });
   const r = await ai.classify(cfg, [{ id: '1', title: '1월 발주' }], []);
   assert.equal(r[0].source, 'rules');
-  assert.match(r[0].error, /quota/);
+  assert.match(r[0].error, /한도/);
 });
 
 test('회의록 2단계(정리 → QA) 흐름', async () => {
@@ -38,4 +38,34 @@ test('회의록 2단계(정리 → QA) 흐름', async () => {
   assert.equal(r.source, 'ai');
   assert.match(r.report, /단맛 10%/);
   assert.ok(r.qa.some((q) => q.item.includes('단맛')));
+});
+
+test('모델 순위: 정식판 → 높은 버전 → flash-lite', () => {
+  const r = ai.rankModels(['gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-preview-05-20', 'gemini-3.5-pro', 'gemini-3.5-flash-image', 'text-embedding-004']);
+  assert.deepEqual(r, ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-3.5-flash-preview-05-20']);
+});
+
+test('종료된 모델이면 쓸 수 있는 모델로 자동 변경', async () => {
+  const c = { ...cfg, geminiModel: 'gemini-2.5-flash' };
+  let changed = null;
+  ai.setModelListener((m) => (changed = m));
+  global.fetch = async (url) => {
+    if (url.includes('/models?')) return { ok: true, json: async () => ({ models: [{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }] }) };
+    if (url.includes('gemini-2.5-flash:')) return { ok: false, status: 404, json: async () => ({ error: { message: 'This model models/gemini-2.5-flash is no longer available to new users.' } }) };
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify([{ id: '1', category: '기획', priority: 4 }]) }] } }] }) };
+  };
+  const r = await ai.classify(c, [{ id: '1', title: '기획안' }], []);
+  assert.equal(r[0].source, 'ai');
+  assert.equal(changed, 'gemini-3.5-flash-lite');
+  assert.equal(c.geminiModel, 'gemini-3.5-flash-lite');
+});
+
+test('연결 테스트가 모델을 골라 줌', async () => {
+  global.fetch = async (url) => url.includes('/models?')
+    ? { ok: true, json: async () => ({ models: [{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }] }) }
+    : { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }) };
+  const r = await ai.test({ ...cfg, geminiModel: 'gemini-2.5-flash' });
+  assert.ok(r.ok);
+  assert.equal(r.model, 'gemini-3.5-flash-lite');
+  assert.ok(r.changed);
 });

@@ -269,6 +269,7 @@ function deleteTask(id) {
 
 // ---------- 화면 전환 ----------
 function go(view) {
+  closeMenu();
   S.view = view;
   $$('.nav').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   $$('.view').forEach((v) => v.classList.toggle('on', v.id === 'v-' + view));
@@ -277,6 +278,7 @@ function go(view) {
 $$('.nav').forEach((b) => (b.onclick = () => go(b.dataset.view)));
 $$('.side svg[data-i]').forEach((s) => (s.outerHTML = ic(s.dataset.i, 18)));
 api.on('navigate', (v) => go(v));
+api.on('ai-model', (m) => { D.settings.ai.geminiModel = m; save(); toast(`쓰던 AI 모델이 종료돼서 ${m}(으)로 자동 변경했어요`); if (S.view === 'settings') renderSettings(); });
 api.on('accounts-changed', (accs) => { D.settings.accounts = accs; if (S.view === 'settings') renderSettings(); S.cal.cache = {}; });
 function refreshCounts() { const n = dayTasks(today()).filter((t) => !t.done).length; $('#navTodayCnt').textContent = n || ''; }
 
@@ -339,12 +341,12 @@ function renderToday() {
     <button class="btn sm" data-act="routines">${ic('repeat', 15)}루틴 관리</button>
     <label class="row" style="font-weight:600;color:var(--t-neutral);font-size:13px">메신저 보고 ${q('오늘 한 일을 사내 메신저에 붙여넣기 좋은 보고 메시지로 정리해요.\n완료·진행 중·다음 예정으로 나눠지고, 복사 버튼 한 번이면 끝나요.')} ${sw('repToggle', rep.on)}</label>
   </div>
-  <div class="scroll"><div class="today ${rep.on ? 'with-report' : ''}">
+  <div class="scroll"><div class="today-grid ${rep.on ? 'with-report' : ''}">
     <div>
       <div class="sum"><div class="big">${done}<small>/ ${list.length}</small></div><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div class="bar"><i style="width:${pct}%"></i></div><span class="msg">${msg}</span></div></div>
       <form class="add" id="addForm">
         ${ic('plus', 20)}
-        <input id="addIn" placeholder="할 일을 입력하고 Enter  (예: 거래처 견적서 회신 오후 3시, 매주 월요일 주간회의)" autocomplete="off" value="${esc(addVal)}">
+        <input id="addIn" placeholder="할 일을 입력하고 Enter  ·  예) 견적서 회신 오후 3시" autocomplete="off" value="${esc(addVal)}">
         ${q('Enter를 누르면 바로 추가되고 AI가 내용을 읽어 카테고리와 중요도를 정해요.\n\n• "오후 3시", "15:00"처럼 시간을 쓰면 그 시각에 알림이 와요.\n• "매일", "평일", "매주 월요일", "격주 화요일", "매월 25일"을 쓰면 루틴으로 등록돼요.\n• 같은 일을 일정한 주기로 3번 넘게 적으면 자동으로 루틴이 돼요.')}
         <button class="btn primary" type="submit">추가</button>
       </form>
@@ -680,7 +682,7 @@ function layoutDay(list) {
 function timeGrid(start, n) {
   const days = Array.from({ length: n }, (_, i) => L.addDays(start, i));
   const evs = allEvents();
-  const cols = `56px repeat(${n}, minmax(0, 1fr))`;
+  const cols = `66px repeat(${n}, minmax(0, 1fr))`;
   const now = new Date();
   const nowTop = (now.getHours() * 60 + now.getMinutes()) / 60 * 48;
   let head = `<div class="tg-head" style="grid-template-columns:${cols}"><div></div>${days.map((k) => { const d = L.parseKey(k); return `<div class="dh ${k === today() ? 'today' : ''}" data-day="${k}" style="cursor:pointer">${L.WD[d.getDay()]}<b>${d.getDate()}</b></div>`; }).join('')}`;
@@ -754,8 +756,8 @@ function eventModal(ev, day, time) {
     <div class="grid">
       <div class="field full"><label>제목</label><input class="inp" id="evT" value="${esc(ev?.title || '')}" placeholder="예: 주간 팀 회의"></div>
       <div class="field full"><label class="row" style="justify-content:space-between">종일 ${sw('evAll', ev?.allDay)}</label></div>
-      <div class="field"><label>시작</label><div class="row"><input class="inp" type="date" id="evSD" value="${startD}"><input class="inp" type="time" id="evST" value="${st}" style="width:120px"></div></div>
-      <div class="field"><label>종료</label><div class="row"><input class="inp" type="date" id="evED" value="${endD}"><input class="inp" type="time" id="evET" value="${en}" style="width:120px"></div></div>
+      <div class="field full"><label>시작</label><div class="row"><input class="inp" type="date" id="evSD" value="${startD}" style="flex:1"><input class="inp" type="time" id="evST" value="${st}" style="width:150px;flex:none"></div></div>
+      <div class="field full"><label>종료</label><div class="row"><input class="inp" type="date" id="evED" value="${endD}" style="flex:1"><input class="inp" type="time" id="evET" value="${en}" style="width:150px;flex:none"></div></div>
       <div class="field full"><label>장소</label><input class="inp" id="evL" value="${esc(ev?.location || '')}"></div>
       <div class="field full"><label>메모</label><textarea class="inp" id="evDsc" rows="2">${esc(ev?.desc || '')}</textarea></div>
       <div class="field"><label>알림</label><select class="inp" id="evR">${REMIND.map(([v, l]) => `<option value="${v}" ${String(rm) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -1081,9 +1083,10 @@ function renderSettings() {
         <p style="margin-top:6px" class="muted">무료 등급은 분당·하루 호출 수에 한도가 있고, 보낸 내용이 Google 서비스 개선에 쓰일 수 있어요. 민감한 정보는 적지 않는 걸 권해요.</p></div>
       <div class="row"><button class="btn soft" data-open="https://aistudio.google.com/apikey">${ic('link', 15)}API 키 발급받기</button><button class="btn ghost sm" data-open="https://ai.google.dev/gemini-api/docs/rate-limits">무료 한도 보기</button></div>
       <div class="field"><label>API 키</label><div class="row"><input class="inp" type="password" id="gk" data-set="ai.geminiKey" value="${esc(ai.geminiKey)}" placeholder="AIza…로 시작하는 키" spellcheck="false"><button class="btn icon" data-s="peek" data-tip="키 보기/숨기기">${ic('eye', 16)}</button></div></div>
-      <div class="field"><label>모델 ${q('기본값 gemini-2.5-flash를 권해요. 빠르고 무료 한도가 넉넉해요.\n연결 테스트를 하면 쓸 수 있는 모델 목록이 나와요.')}</label>
+      <div class="field"><label>모델 ${q('연결 테스트를 누르면 이 키로 쓸 수 있는 최신 무료 모델(flash 계열)을 자동으로 골라요.\nGoogle이 모델을 종료해도 앱이 알아서 다음 모델로 바꿔요. 직접 고를 수도 있어요.')}</label>
         ${models.length ? `<select class="inp" data-set="ai.geminiModel">${[...new Set([ai.geminiModel, ...models])].map((m) => `<option ${m === ai.geminiModel ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>` : `<input class="inp" data-set="ai.geminiModel" value="${esc(ai.geminiModel)}">`}</div>
-      <div class="row"><button class="btn primary" data-s="testai">연결 테스트</button><span id="aiStat" class="small ${S.aiStat?.ok ? '' : 'muted'}" style="${S.aiStat ? `color:var(${S.aiStat.ok ? '--green-strong' : '--red'})` : ''}">${S.aiStat ? esc(S.aiStat.message) : ai.geminiKey ? '키가 저장돼 있어요' : '키가 아직 없어요'}</span></div>
+      <button class="btn primary" data-s="testai" style="align-self:flex-start">연결 테스트</button>
+      <div id="aiStat" class="note" style="${S.aiStat ? `background:var(${S.aiStat.ok ? '--green-bg' : '--red-bg'});color:var(${S.aiStat.ok ? '--green-strong' : '--red'})` : ''}">${S.aiStat ? esc(S.aiStat.message) : ai.geminiKey ? '키가 저장돼 있어요. 연결 테스트로 확인해 보세요.' : '키가 아직 없어요.'}</div>
       <label class="opt row" style="justify-content:space-between;font-weight:600">AI 사용 <span class="row">${q('끄면 인터넷 없이 키워드 규칙으로만 분류해요.')}${sw('aiOn', ai.provider === 'gemini')}</span></label>
     </div>
 
@@ -1119,6 +1122,8 @@ function renderSettings() {
       <label class="opt row" style="justify-content:space-between">창을 닫아도 백그라운드에서 실행 <span class="row">${q('창을 닫아도 메뉴 막대(Windows는 작업 표시줄 트레이)에 남아서 알림을 보내요. 완전히 끄려면 트레이 아이콘 → 종료.')}${sw('sBg', st.runInBackground, 'data-set="runInBackground"')}</span></label>
       <div class="field"><label>화면 테마</label><div class="seg" id="themeSeg">${[['system', '시스템'], ['light', '라이트'], ['dark', '다크']].map(([k, l]) => `<button data-th="${k}" class="${st.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     </div>
+
+    ${updCard()}
 
     <div class="card">
       <h2>카테고리 ${q('AI는 가능하면 이 목록에서 고르고, 맞는 게 없으면 새로 만들어요. 이름을 바꾸면 기존 할 일에도 반영돼요.')}</h2>
@@ -1170,8 +1175,8 @@ $('#v-settings').addEventListener('click', async (e) => {
     case 'testai': {
       b.disabled = true; b.innerHTML = '<span class="spin"></span>확인 중';
       const r = await api.testAI({ ...D.settings.ai, provider: 'gemini' });
-      S.aiStat = r; if (r.models?.length) S.models = r.models.filter((m) => /gemini/.test(m));
-      if (r.ok) D.settings.ai.provider = 'gemini';
+      S.aiStat = r; if (r.models?.length) S.models = r.models;
+      if (r.ok) { D.settings.ai.provider = 'gemini'; D.settings.ai.geminiModel = r.model; }
       save(); renderSettings(); break;
     }
     case 'connect': case 'reconnect': {
@@ -1192,9 +1197,75 @@ $('#v-settings').addEventListener('click', async (e) => {
     case 'catadd': { const n = await ask('카테고리 추가', '이름'); if (n) { ensureCategory(n); save(); renderSettings(); } break; }
     case 'catdel': { const i = +b.closest('[data-cat-i]').dataset.catI; D.categories.splice(i, 1); save(); renderSettings(); break; }
     case 'reveal': api.revealData(); break;
+    case 'updcheck': S.updManual = true; api.updCheck(); break;
+    case 'updget': api.updDownload(); break;
+    case 'updinstall': api.updInstall(); break;
+    case 'changelog': changelogModal(); break;
     case 'backup': copy(await api.exportData(), '백업 데이터를 복사했어요. 메모장 등에 붙여넣어 보관하세요'); break;
   }
 });
+
+// =====================================================================
+// 업데이트
+// =====================================================================
+const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+S.upd = { status: 'idle' }; S.updShown = {};
+const notesHtml = (t) => esc(t || '').replace(/\n/g, '<br>');
+function updateModal(st) {
+  const ready = st.status === 'ready', dl = st.status === 'downloading';
+  const m = modal(`<h2>${ready ? '업데이트 준비 완료' : `새 버전 ${esc(st.version || '')}이 나왔어요`}</h2>
+    <p class="muted" style="margin-bottom:12px">현재 ${esc(st.current)} → 새 버전 ${esc(st.version || '')}</p>
+    ${st.notes ? `<div class="note" style="max-height:220px;overflow:auto;margin-bottom:12px">${notesHtml(st.notes)}</div>` : ''}
+    ${dl ? `<div class="sum" style="padding:12px 14px;margin:0"><div class="bar"><i id="updBar" style="width:${st.percent || 0}%"></i></div><span class="msg" id="updPct" style="flex:none">${st.percent || 0}%</span></div>` : ''}
+    ${ready ? '<p style="line-height:1.7">지금 다시 시작하면 바로 설치돼요. 나중에 앱을 끌 때 설치되게 해도 돼요. 데이터는 그대로 남아요.</p>' : ''}
+    ${!st.canInstall && !ready ? '<p class="note">Mac은 다운로드 페이지에서 새 <b>dmg</b>(M1~M4는 arm64, 인텔은 x64)를 받아 열고, 앱을 응용 프로그램 폴더에 덮어쓰면 돼요. 할 일과 설정은 그대로 남아요.</p>' : ''}
+    <div class="foot"><span class="sp"></span>
+      ${ready ? '<button class="btn" data-u="later">다음에 끌 때 설치</button><button class="btn primary" data-u="install">지금 다시 시작</button>'
+      : dl ? '<button class="btn" data-u="later">숨기기</button>'
+      : `<button class="btn" data-u="later">나중에</button><button class="btn primary" data-u="get">${st.canInstall ? '지금 업데이트' : '다운로드 페이지 열기'}</button>`}
+    </div>`);
+  m.onclick = async (e) => {
+    const b = e.target.closest('[data-u]'); if (!b) return;
+    if (b.dataset.u === 'later') return closeModal();
+    if (b.dataset.u === 'install') return api.updInstall();
+    if (b.dataset.u === 'get') { if (!st.canInstall) { closeModal(); } await api.updDownload(); }
+  };
+}
+function onUpdateState(st) {
+  const prev = S.upd.status;
+  S.upd = st;
+  const open = $('.modal-bg');
+  if (st.status === 'downloading') { const bar = $('#updBar'); if (bar) { bar.style.width = st.percent + '%'; $('#updPct').textContent = st.percent + '%'; } else if (!open) updateModal(st); }
+  if ((st.status === 'available' || st.status === 'ready') && !S.updShown[st.status + st.version] && (!open || $('#updBar') || $('[data-u]'))) { S.updShown[st.status + st.version] = 1; updateModal(st); }
+  if (S.updManual && prev === 'checking') {
+    if (st.status === 'latest') toast(`최신 버전(${st.current})을 쓰고 있어요`);
+    if (st.status === 'error') toast(st.error, null, null, 7000);
+    S.updManual = false;
+  }
+  if (S.view === 'settings') { const c = $('#updCard'); if (c) c.outerHTML = updCard(); }
+}
+api.on('update-state', onUpdateState);
+function updStatusText(st) {
+  return ({ dev: '개발 모드에서는 업데이트를 확인하지 않아요.', checking: '확인하는 중…', latest: '최신 버전이에요.', available: `새 버전 ${st.version}이 있어요.`, downloading: `받는 중… ${st.percent || 0}%`, ready: `${st.version} 설치 준비 완료. 다시 시작하면 설치돼요.`, error: st.error || '확인하지 못했어요.' })[st.status] || '아직 확인하지 않았어요.';
+}
+function updCard() {
+  const st = S.upd;
+  const btn = st.status === 'available' ? `<button class="btn primary" data-s="updget">${st.canInstall ? '지금 업데이트' : '다운로드 페이지 열기'}</button>` : st.status === 'ready' ? '<button class="btn primary" data-s="updinstall">다시 시작해서 설치</button>' : `<button class="btn primary" data-s="updcheck" ${st.status === 'checking' || st.status === 'downloading' ? 'disabled' : ''}>업데이트 확인</button>`;
+  return `<div class="card" id="updCard">
+    <h2>앱 업데이트 ${q('새 버전이 나오면 알림 팝업이 떠요.\nWindows는 앱 안에서 받아서 설치까지 해요.\nMac은 다운로드 페이지가 열리면 새 dmg로 덮어쓰면 돼요. 데이터는 그대로 남아요.')}</h2>
+    <div class="row" style="gap:24px"><div><div class="statn" style="font-size:24px">${esc(st.current || S.version || '')}</div><span class="muted small">현재 버전</span></div><p class="small" style="flex:1;color:var(${st.status === 'error' ? '--red' : st.status === 'available' || st.status === 'ready' ? '--green-strong' : '--t-neutral'})">${esc(updStatusText(st))}${st.checkedAt ? `<br><span class="muted">마지막 확인 ${new Date(st.checkedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>` : ''}</p></div>
+    <div class="row wrap">${btn}<button class="btn" data-s="changelog">변경 내역 보기</button></div>
+    <label class="opt row" style="justify-content:space-between">자동으로 업데이트 확인 ${sw('sUpd', D.settings.autoUpdate !== false, 'data-set="autoUpdate"')}</label>
+  </div>`;
+}
+function changelogModal(fromVer) {
+  const list = (window.CHANGELOG || []).filter((e) => !fromVer || cmpVer(e.version, fromVer) > 0);
+  const m = modal(`<h2>${fromVer ? `${esc(S.version)}(으)로 업데이트됐어요` : '변경 내역'}</h2>
+    ${fromVer ? '<p class="muted" style="margin:-8px 0 14px">이번 버전에서 새로워진 점이에요.</p>' : ''}
+    <div style="max-height:56vh;overflow:auto;display:flex;flex-direction:column;gap:16px">${list.map((e) => `<div><div class="row" style="margin-bottom:6px"><span class="badge green">${esc(e.version)}</span><span class="muted small">${esc(e.date || '')}</span></div><ul style="margin:0;padding-left:20px;line-height:1.75">${e.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('') || '<p class="muted">변경 내역이 없어요.</p>'}</div>
+    <div class="foot"><span class="sp"></span><button class="btn primary" data-x>확인</button></div>`);
+  m.querySelector('[data-x]').onclick = closeModal;
+}
 
 // =====================================================================
 // 사용법
@@ -1252,6 +1323,12 @@ document.addEventListener('keydown', (e) => {
   refreshCounts();
   renderToday();
   if (n) toast(`지난 날 못 끝낸 일 ${n}개를 오늘로 옮겼어요`);
+  // 업데이트 직후 첫 실행이면 새로워진 점을 보여준다
+  S.version = await api.version();
+  S.upd = await api.updState();
+  const prevVer = D.lastVersion;
+  if (prevVer && cmpVer(S.version, prevVer) > 0) setTimeout(() => changelogModal(prevVer), 600);
+  if (D.lastVersion !== S.version) { D.lastVersion = S.version; save(); }
   if (!D.settings.ai.geminiKey && !D.seenWelcome) {
     D.seenWelcome = true; save();
     setTimeout(() => toast('설정에서 무료 Gemini API 키를 연결하면 AI 분류가 켜져요', '설정 열기', () => go('settings'), 9000), 800);

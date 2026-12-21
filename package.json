@@ -1,7 +1,7 @@
 {
   "name": "oneul",
   "productName": "Oneul",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "오늘정리 — 날짜별 할 일, AI 자동 분류·우선순위, 루틴, 구글 캘린더 연동, 알림, 뽀모도로 타이머를 갖춘 데스크톱 플래너",
   "main": "main/main.js",
   "author": "Oneul",
@@ -12,9 +12,11 @@
     "test": "node --test test/*.test.js",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
-    "dist": "electron-builder --mac --win"
+    "dist": "electron-builder --mac --win",
+    "release": "electron-builder --mac --win --publish always"
   },
   "dependencies": {
+    "electron-updater": "6.8.12",
     "sortablejs": "1.15.6"
   },
   "devDependencies": {
@@ -39,6 +41,13 @@
       "target": [
         {
           "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
           "arch": [
             "arm64",
             "x64"
@@ -71,6 +80,14 @@
       "createDesktopShortcut": true,
       "shortcutName": "오늘정리",
       "uninstallDisplayName": "오늘정리"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kotysound-ship-it",
+        "repo": "Oneul",
+        "releaseType": "release"
+      }
+    ]
   }
 }
