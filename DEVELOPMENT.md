@@ -39,7 +39,9 @@ npm run dist:win        # dist/*.exe (x64, NSIS)
    - **자동:** GitHub에서 `repo` 권한의 토큰을 만들고 `GH_TOKEN=토큰 npm run release`를 실행해요. 초안(draft) 릴리스가 생기면 GitHub에서 **Publish release**를 눌러요.
    - **수동:** `npm run dist`를 실행한 뒤, GitHub → Releases → **Draft a new release**에서 태그 `v1.2.0`을 만들고 `dist/`의 아래 파일을 **모두** 올린 뒤 Publish를 눌러요.
      - `latest.yml`, `Oneul-1.2.0-x64.exe`, `Oneul-1.2.0-x64.exe.blockmap` (Windows 자동 업데이트용)
-     - `latest-mac.yml`, `Oneul-1.2.0-arm64.dmg`, `Oneul-1.2.0-x64.dmg`, `Oneul-1.2.0-arm64.zip`, `Oneul-1.2.0-x64.zip`와 각 `.blockmap` (Mac 알림용)
+     - `latest-mac.yml`, `Oneul-1.2.0-arm64.dmg`, `Oneul-1.2.0-x64.dmg`, `Oneul-1.2.0-arm64.zip`, `Oneul-1.2.0-x64.zip`와 각 `.blockmap` (Mac 앱 내 업데이트용: zip 을 받아 직접 설치)
 4. 릴리스 본문에 쓴 내용은 '새 버전이 나왔어요' 팝업에도 보여요.
 
-Mac 자동 설치를 켜려면 Apple Developer ID로 서명하고 공증한 다음, `main/updater.js`의 `CAN_INSTALL`을 모든 플랫폼에서 true로 바꾸세요.
+Mac 은 서명이 없어서 기본 설치기(Squirrel) 대신 `main/updater.js` 가 직접 설치해요: zip 받기 → SHA-512 확인 → 압축 풀기 → 앱이 꺼진 뒤 스크립트가 앱 폴더를 바꾸고 다시 열기. 릴리스 태그는 반드시 `v버전`(예: v1.3.0) 이어야 해요(Mac 다운로드 주소에 씀).
+
+로컬 테스트: `ONEUL_UPDATE_URL=http://127.0.0.1:포트` 로 latest-mac.yml·zip 이 있는 폴더를 가리키면 그곳에서 받아요. `ONEUL_UPDATE_NO_RELAUNCH=1` 은 설치 후 다시 열지 않아요.

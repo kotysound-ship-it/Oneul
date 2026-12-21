@@ -1263,17 +1263,16 @@ function updateModal(st) {
     ${st.notes ? `<div class="note" style="max-height:220px;overflow:auto;margin-bottom:12px">${notesHtml(st.notes)}</div>` : ''}
     ${dl ? `<div class="sum" style="padding:12px 14px;margin:0"><div class="bar"><i id="updBar" style="width:${st.percent || 0}%"></i></div><span class="msg" id="updPct" style="flex:none">${st.percent || 0}%</span></div>` : ''}
     ${ready ? '<p style="line-height:1.7">지금 다시 시작하면 바로 설치돼요. 나중에 앱을 끌 때 설치되게 해도 돼요. 데이터는 그대로 남아요.</p>' : ''}
-    ${!st.canInstall && !ready ? '<p class="note">Mac은 다운로드 페이지에서 새 <b>dmg</b>(M1~M4는 arm64, 인텔은 x64)를 받아 열고, 앱을 응용 프로그램 폴더에 덮어쓰면 돼요. 할 일과 설정은 그대로 남아요.</p>' : ''}
     <div class="foot"><span class="sp"></span>
       ${ready ? '<button class="btn" data-u="later">다음에 끌 때 설치</button><button class="btn primary" data-u="install">지금 다시 시작</button>'
       : dl ? '<button class="btn" data-u="later">숨기기</button>'
-      : `<button class="btn" data-u="later">나중에</button><button class="btn primary" data-u="get">${st.canInstall ? '지금 업데이트' : '다운로드 페이지 열기'}</button>`}
+      : `<button class="btn" data-u="later">나중에</button><button class="btn primary" data-u="get">지금 업데이트</button>`}
     </div>`);
   m.onclick = async (e) => {
     const b = e.target.closest('[data-u]'); if (!b) return;
     if (b.dataset.u === 'later') return closeModal();
     if (b.dataset.u === 'install') return api.updInstall();
-    if (b.dataset.u === 'get') { if (!st.canInstall) { closeModal(); } await api.updDownload(); }
+    if (b.dataset.u === 'get') await api.updDownload();
   };
 }
 function onUpdateState(st) {
@@ -1292,17 +1291,17 @@ function onUpdateState(st) {
 }
 api.on('update-state', onUpdateState);
 function updStatusText(st) {
-  return ({ dev: '개발 모드에서는 업데이트를 확인하지 않아요.', checking: '확인하는 중…', latest: '최신 버전이에요.', none: '업데이트 정보를 찾지 못했어요. 배포처를 확인해 주세요.', available: `새 버전 ${st.version}이 있어요.`, downloading: `받는 중… ${st.percent || 0}%`, ready: `${st.version} 설치 준비 완료. 다시 시작하면 설치돼요.`, error: st.error || '확인하지 못했어요.' })[st.status] || '아직 확인하지 않았어요.';
+  return ({ dev: '개발 모드에서는 업데이트를 확인하지 않아요.', checking: '확인하는 중…', latest: '최신 버전이에요.', none: '업데이트 정보를 찾지 못했어요. 배포처를 확인해 주세요.', available: `새 버전 ${st.version}이 있어요.`, downloading: `받는 중… ${st.percent || 0}%`, installing: '설치하는 중이에요. 잠시 뒤 앱이 다시 열려요.', ready: `${st.version} 설치 준비 완료. 다시 시작하면 설치돼요.`, error: st.error || '확인하지 못했어요.' })[st.status] || '아직 확인하지 않았어요.';
 }
 function updCard() {
   const st = S.upd;
-  const btn = st.status === 'available' ? `<button class="btn primary" data-s="updget">${st.canInstall ? '지금 업데이트' : '다운로드 페이지 열기'}</button>` : st.status === 'ready' ? '<button class="btn primary" data-s="updinstall">다시 시작해서 설치</button>' : `<button class="btn primary" data-s="updcheck" ${st.status === 'checking' || st.status === 'downloading' ? 'disabled' : ''}>${st.status === 'checking' ? '<span class="spin"></span>확인 중' : '업데이트 확인'}</button>`;
+  const btn = st.status === 'installing' ? '<button class="btn primary" disabled><span class="spin"></span>설치 중</button>' : st.status === 'available' ? `<button class="btn primary" data-s="updget">지금 업데이트</button>` : st.status === 'ready' ? '<button class="btn primary" data-s="updinstall">다시 시작해서 설치</button>' : `<button class="btn primary" data-s="updcheck" ${st.status === 'checking' || st.status === 'downloading' ? 'disabled' : ''}>${st.status === 'checking' ? '<span class="spin"></span>확인 중' : '업데이트 확인'}</button>`;
   const color = st.status === 'error' ? 'err' : st.status === 'available' || st.status === 'ready' ? 'ok' : '';
   return `<div id="updCard">${sgroup('',
       srow(`현재 버전 <span class="badge green">${esc(st.current || S.version || '')}</span>`, `<span class="${color}">${esc(updStatusText(st))}</span>${st.checkedAt ? ` · 마지막 확인 ${new Date(st.checkedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}`, btn)
     + srow('자동으로 확인', '앱을 켤 때와 6시간마다 새 버전을 확인해요.', sw('sUpd', D.settings.autoUpdate !== false, 'data-set="autoUpdate"'))
     + srow('변경 내역', '버전별로 바뀐 점을 봐요.', '<button class="btn" data-s="changelog">보기</button>'))}
-    <p class="snote">Windows는 앱 안에서 받아 설치까지 해요. Mac은 다운로드 페이지에서 새 dmg를 받아 응용 프로그램 폴더에 덮어쓰면 돼요. 데이터는 그대로 남아요.</p></div>`;
+    <p class="snote">새 버전을 앱 안에서 받아 설치하고 다시 열어요. 할 일, 회의록, 설정은 그대로 남아요. Mac은 응용 프로그램 폴더에 있는 앱에서 업데이트해 주세요.</p></div>`;
 }
 function changelogModal(fromVer) {
   const list = (window.CHANGELOG || []).filter((e) => !fromVer || cmpVer(e.version, fromVer) > 0);
@@ -1373,7 +1372,7 @@ document.addEventListener('keydown', (e) => {
   S.version = await api.version();
   S.upd = await api.updState();
   const prevVer = D.lastVersion;
-  if (prevVer && cmpVer(S.version, prevVer) > 0) setTimeout(() => changelogModal(prevVer), 600);
+  if (prevVer && cmpVer(S.version, prevVer) > 0 && (window.CHANGELOG || []).some((e) => cmpVer(e.version, prevVer) > 0 && cmpVer(e.version, S.version) <= 0)) setTimeout(() => changelogModal(prevVer), 600);
   if (D.lastVersion !== S.version) { D.lastVersion = S.version; save(); }
   if (!D.settings.ai.geminiKey && !D.seenWelcome) {
     D.seenWelcome = true; save();

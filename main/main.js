@@ -242,6 +242,19 @@ app.whenReady().then(() => {
   // 켜고 10초 뒤, 그리고 6시간마다 새 버전 확인 (설정에서 끌 수 있음)
   const autoCheck = () => { if (store.load().settings.autoUpdate !== false) upd.check(); };
   setTimeout(autoCheck, 10000);
+  // 테스트용: 확인 → 받기 → 설치를 자동으로 진행하고 상태를 출력
+  if (process.env.DAYLOG_UPDTEST) {
+    let lastS = '';
+    setTimeout(() => upd.check(), 1500);
+    setInterval(() => {
+      const st = upd.getState();
+      const line = `${st.status} ${st.version || ''} ${st.percent ?? ''} ${st.error || ''}`;
+      if (line !== lastS) { lastS = line; console.log('UPD', line); }
+      if (st.status === 'available') upd.download();
+      if (st.status === 'ready') upd.install();
+      if (['error', 'none', 'latest'].includes(st.status)) { quitting = true; app.quit(); }
+    }, 300);
+  }
   setInterval(autoCheck, 6 * 3600000);
 });
 app.on('activate', () => show());
