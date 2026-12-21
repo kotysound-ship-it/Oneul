@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘정리</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><img src="assets/icon.png" alt=""><b>오늘정리</b></div>
+    <button class="nav on" data-view="today"><svg data-i="check"></svg>오늘 할 일<span class="cnt" id="navTodayCnt"></span></button>
+    <button class="nav" data-view="calendar"><svg data-i="cal"></svg>캘린더</button>
+    <button class="nav" data-view="meeting"><svg data-i="note"></svg>회의록</button>
+    <button class="nav" data-view="history"><svg data-i="archive"></svg>히스토리</button>
+    <button class="nav" data-view="pomodoro"><svg data-i="timer"></svg>뽀모도로</button>
+    <div class="grow"></div>
+    <div class="mini" id="mini"><span id="miniMode">집중</span><b id="miniTime">25:00</b><span id="miniTask"></span></div>
+    <button class="nav" data-view="help"><svg data-i="help"></svg>사용법</button>
+    <button class="nav" data-view="settings"><svg data-i="gear"></svg>설정</button>
+  </aside>
+
+  <main class="main">
+    <section class="view on" id="v-today"></section>
+    <section class="view" id="v-calendar"></section>
+    <section class="view" id="v-meeting"></section>
+    <section class="view" id="v-history"></section>
+    <section class="view" id="v-pomodoro"></section>
+    <section class="view" id="v-settings"></section>
+    <section class="view" id="v-help"></section>
+  </main>
+</div>
+<div id="tip"></div>
+<script src="../node_modules/sortablejs/Sortable.min.js"></script>
+<script src="logic.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
