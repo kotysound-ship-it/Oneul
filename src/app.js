@@ -68,6 +68,12 @@ document.addEventListener('mouseover', (e) => {
 });
 document.addEventListener('mouseout', (e) => { if (e.target.closest('[data-tip]')) tip.classList.remove('on'); });
 
+// ---------- 날짜·시간 칸: 칸 아무 곳이나 눌러도 선택 창이 열리게 ----------
+document.addEventListener('click', (e) => {
+  const i = e.target.closest('input[type=time], input[type=date], input[type=datetime-local]');
+  if (i && !i.disabled && i.showPicker) { try { i.showPicker(); } catch (err) {} }
+});
+
 // ---------- 토스트 / 메뉴 / 모달 ----------
 let toastT = null;
 function toast(msg, action, fn, ms = 5000) {
@@ -1069,74 +1075,112 @@ $('#v-pomodoro').addEventListener('change', (e) => {
 // =====================================================================
 const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
 const setPath = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
+// 설정 화면: 왼쪽 섹션 목록 + 오른쪽 한 섹션. 각 줄은 "이름·설명 | 조작" 형태로 통일한다.
+const SET_TABS = [
+  { id: 'general', icon: 'gear', label: '일반', desc: '프로필, 할 일 동작, 화면 테마' },
+  { id: 'ai', icon: 'spark', label: 'AI 자동 분류', desc: '무료 Gemini API로 할 일 분류·정렬, 보고 다듬기, 회의록 정리를 해요.' },
+  { id: 'calendar', icon: 'cal', label: '구글 캘린더', desc: '개인·회사 구글 캘린더를 연결해 일정을 보고 앱에서 만든 일정을 저장해요.' },
+  { id: 'notify', icon: 'bell', label: '알림', desc: '할 일 알림 시각과 일정 시작 전에 컴퓨터 알림을 보내요.' },
+  { id: 'category', icon: 'archive', label: '카테고리', desc: 'AI는 가능하면 이 목록에서 고르고, 맞는 게 없으면 새로 만들어요.' },
+  { id: 'update', icon: 'refresh', label: '앱 업데이트', desc: '새 버전 확인과 변경 내역' },
+  { id: 'data', icon: 'note', label: '데이터', desc: '모든 데이터는 이 컴퓨터에만 저장돼요.' }
+];
+S.stab = 'general';
+const srow = (label, desc, ctl, tip) => `<div class="srow"><div class="lab"><b>${label}${tip ? ' ' + q(tip) : ''}</b>${desc ? `<small>${desc}</small>` : ''}</div><div class="ctl">${ctl}</div></div>`;
+const sgroup = (title, body) => `<section class="sgroup">${title ? `<h3>${title}</h3>` : ''}${body}</section>`;
+
+function setNavBadge(id) {
+  const st = D.settings;
+  if (id === 'ai') return st.ai.provider === 'gemini' && st.ai.geminiKey ? '<small class="ok">연결됨</small>' : '<small>키 없음</small>';
+  if (id === 'calendar') { const n = st.accounts.filter((a) => a.connected).length; return n ? `<small class="ok">${n}개 계정</small>` : '<small>연결 안 됨</small>'; }
+  if (id === 'update' && ['available', 'ready'].includes(S.upd.status)) return '<small class="new">새 버전</small>';
+  return '';
+}
+
 function renderSettings() {
   const v = $('#v-settings');
-  const st = D.settings;
-  const ai = st.ai;
-  const models = S.models || [];
+  const tab = SET_TABS.find((t) => t.id === S.stab) || SET_TABS[0];
+  const keep = v.querySelector('.setbody')?.scrollTop || 0;
   v.innerHTML = `<div class="top"><h1>설정</h1></div>
-  <div class="scroll"><div class="set">
-    <div class="card">
-      <h2>AI 자동 분류 · Gemini ${q('할 일의 카테고리 분류, 중요도 정렬, 보고 메시지 다듬기, 회의록 정리와 QA에 써요.\n키가 없어도 앱은 동작해요 (키워드 규칙으로 분류).')}</h2>
-      <div class="note">Google Gemini API는 <b>무료</b>로 쓸 수 있어요. 1분이면 키를 받을 수 있어요.
-        <ol><li>아래 <b>API 키 발급받기</b>를 눌러 Google AI Studio에 구글 계정으로 로그인해요.</li><li><b>Create API key</b>를 누르고 만들어진 키를 복사해요.</li><li>아래 칸에 붙여넣고 <b>연결 테스트</b>를 눌러요.</li></ol>
-        <p style="margin-top:6px" class="muted">무료 등급은 분당·하루 호출 수에 한도가 있고, 보낸 내용이 Google 서비스 개선에 쓰일 수 있어요. 민감한 정보는 적지 않는 걸 권해요.</p></div>
-      <div class="row"><button class="btn soft" data-open="https://aistudio.google.com/apikey">${ic('link', 15)}API 키 발급받기</button><button class="btn ghost sm" data-open="https://ai.google.dev/gemini-api/docs/rate-limits">무료 한도 보기</button></div>
-      <div class="field"><label>API 키</label><div class="row"><input class="inp" type="password" id="gk" data-set="ai.geminiKey" value="${esc(ai.geminiKey)}" placeholder="AIza…로 시작하는 키" spellcheck="false"><button class="btn icon" data-s="peek" data-tip="키 보기/숨기기">${ic('eye', 16)}</button></div></div>
-      <div class="field"><label>모델 ${q('연결 테스트를 누르면 이 키로 쓸 수 있는 최신 무료 모델(flash 계열)을 자동으로 골라요.\nGoogle이 모델을 종료해도 앱이 알아서 다음 모델로 바꿔요. 직접 고를 수도 있어요.')}</label>
-        ${models.length ? `<select class="inp" data-set="ai.geminiModel">${[...new Set([ai.geminiModel, ...models])].map((m) => `<option ${m === ai.geminiModel ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>` : `<input class="inp" data-set="ai.geminiModel" value="${esc(ai.geminiModel)}">`}</div>
-      <button class="btn primary" data-s="testai" style="align-self:flex-start">연결 테스트</button>
-      <div id="aiStat" class="note" style="${S.aiStat ? `background:var(${S.aiStat.ok ? '--green-bg' : '--red-bg'});color:var(${S.aiStat.ok ? '--green-strong' : '--red'})` : ''}">${S.aiStat ? esc(S.aiStat.message) : ai.geminiKey ? '키가 저장돼 있어요. 연결 테스트로 확인해 보세요.' : '키가 아직 없어요.'}</div>
-      <label class="opt row" style="justify-content:space-between;font-weight:600">AI 사용 <span class="row">${q('끄면 인터넷 없이 키워드 규칙으로만 분류해요.')}${sw('aiOn', ai.provider === 'gemini')}</span></label>
+  <div class="setwrap">
+    <nav class="setnav">${SET_TABS.map((t) => `<button data-stab="${t.id}" class="${t.id === tab.id ? 'on' : ''}">${ic(t.icon, 17)}<span>${t.label}</span>${setNavBadge(t.id)}</button>`).join('')}</nav>
+    <div class="setbody">
+      <header class="sethead"><h2>${tab.label}</h2><p>${tab.desc}</p></header>
+      ${settingsBody(tab.id)}
     </div>
+  </div>`;
+  if (S.stabKeep) v.querySelector('.setbody').scrollTop = keep;
+  S.stabKeep = false;
+}
 
-    <div class="card">
-      <h2>구글 캘린더 ${q('개인·회사 구글 계정을 여러 개 연결할 수 있어요.\n연결하면 캘린더 탭에서 일정을 보고, 앱에서 만든 일정이 구글 캘린더에도 저장돼요.\n처음 한 번만 Google Cloud에서 클라이언트 ID를 만들어야 해요. "사용법" 탭에 단계별 설명이 있어요.')}</h2>
-      <div class="note">처음 한 번만 설정해요 (약 5분). <a data-go="help" data-anchor="gcal">단계별 안내 보기 →</a>
-        <ol><li>Google Cloud 콘솔에서 프로젝트를 만들고 <b>Google Calendar API</b>를 사용 설정해요.</li><li><b>OAuth 동의 화면</b>을 만들고 내 계정을 테스트 사용자로 추가해요.</li><li><b>사용자 인증 정보 → OAuth 클라이언트 ID → 데스크톱 앱</b>으로 만들어요.</li><li>클라이언트 ID와 보안 비밀을 아래에 붙여넣고 계정을 연결해요.</li></ol></div>
-      <div class="row wrap"><button class="btn soft sm" data-open="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">${ic('link', 14)}Calendar API 사용 설정</button><button class="btn soft sm" data-open="https://console.cloud.google.com/auth/overview">${ic('link', 14)}OAuth 동의 화면</button><button class="btn soft sm" data-open="https://console.cloud.google.com/apis/credentials">${ic('link', 14)}클라이언트 ID 만들기</button></div>
-      <div class="field"><label>OAuth 클라이언트 ID</label><input class="inp" data-set="google.clientId" value="${esc(st.google.clientId)}" placeholder="…apps.googleusercontent.com" spellcheck="false"></div>
-      <div class="field"><label>클라이언트 보안 비밀 ${q('데스크톱 앱 유형의 보안 비밀이에요. 이 컴퓨터의 키체인으로 암호화해서 저장돼요.')}</label><input class="inp" type="password" data-set="google.clientSecret" value="${esc(st.google.clientSecret)}" placeholder="GOCSPX-…" spellcheck="false"></div>
-      ${st.accounts.map((a) => `<div class="acc" data-acc="${a.id}">
-        <div class="row"><span class="badge ${a.connected ? 'green' : 'red'}">${a.connected ? '연결됨' : '연결 필요'}</span><b style="flex:1">${esc(a.email || '')}</b>${a.connected ? '' : `<button class="btn sm primary" data-s="reconnect">다시 연결</button>`}<button class="btn ghost sm" data-s="disc">연결 해제</button></div>
-        <div class="row"><input class="inp" data-acc-f="label" value="${esc(a.label || '')}" placeholder="이름 (예: 개인, 회사)" style="flex:1"><div class="colors">${COLORS.slice(0, 11).map((c) => `<button data-c="${c}" data-acc-color="${c}" class="${a.color === c ? 'on' : ''}"></button>`).join('')}</div></div>
-        <div class="field"><label>보여줄 캘린더 ${q('이 계정에서 캘린더 탭에 보여줄 캘린더를 골라요. 공유받은 팀 캘린더도 고를 수 있어요.')}</label><div class="cals" data-cals="${a.id}">${S.calLists?.[a.id] ? S.calLists[a.id].map((c) => `<label><input type="checkbox" data-cal="${esc(c.id)}" ${(a.calendarIds || ['primary']).includes(c.id) || ((a.calendarIds || ['primary']).includes('primary') && c.primary) ? 'checked' : ''}>${esc(c.name)}${c.primary ? ' <span class="badge">기본</span>' : ''}</label>`).join('') : `<button class="btn sm" data-s="loadcals" ${a.connected ? '' : 'disabled'}>캘린더 목록 불러오기</button>`}</div></div>
-        ${S.calLists?.[a.id] ? `<div class="field"><label>앱에서 만든 일정 저장 위치</label><select class="inp" data-acc-f="writeCalendarId">${S.calLists[a.id].filter((c) => c.writable).map((c) => `<option value="${esc(c.primary ? 'primary' : c.id)}" ${(a.writeCalendarId || 'primary') === (c.primary ? 'primary' : c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>` : ''}
-      </div>`).join('')}
-      <div class="row"><input class="inp" id="accLabel" placeholder="계정 이름 (예: 회사)" style="flex:1"><button class="btn primary" data-s="connect">${ic('plus', 15)}구글 계정 연결</button></div>
-      <p class="muted small">버튼을 누르면 브라우저가 열려요. 로그인하고 권한을 허용한 뒤 앱으로 돌아오세요.</p>
-    </div>
+function settingsBody(id) {
+  const st = D.settings, ai = st.ai;
+  if (id === 'general') return sgroup('프로필',
+      srow('이름', '보고 메시지 첫 줄에 들어가요.', `<input class="inp" data-set="name" value="${esc(st.name)}" placeholder="예: 홍길동">`)
+    + srow('팀', '', `<input class="inp" data-set="team" value="${esc(st.team)}" placeholder="예: 상품기획팀">`))
+    + sgroup('할 일',
+      srow('반복 업무 자동 등록', '같은 일을 매일·평일·매주·매월 같은 주기로 3번 넘게 적으면 루틴으로 만들어요.', sw('sAuto', st.autoRoutine, 'data-set="autoRoutine"'))
+    + srow('못 끝낸 일 넘기기', '어제 못 끝낸 일을 오늘 목록으로 옮기고 "이월" 표시를 붙여요.', sw('sCarry', st.carryOver, 'data-set="carryOver"')))
+    + sgroup('앱',
+      srow('창을 닫아도 실행', '메뉴 막대(Windows는 트레이)에 남아 알림을 보내요. 완전히 끄려면 트레이 아이콘 → 종료.', sw('sBg', st.runInBackground, 'data-set="runInBackground"'))
+    + srow('화면 테마', '', `<div class="seg" id="themeSeg">${[['system', '시스템'], ['light', '라이트'], ['dark', '다크']].map(([k, l]) => `<button data-th="${k}" class="${st.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>`));
 
-    <div class="card">
-      <h2>알림 ${q('할 일의 알림 시각, 일정 시작 전에 Mac·Windows 알림 팝업이 떠요.\nMac: 시스템 설정 → 알림 → 오늘정리에서 알림을 허용해 주세요.')}</h2>
-      <div class="field"><label>새 일정의 기본 알림</label><select class="inp" data-set="notify.eventMin" data-num>${REMIND.map(([v, l]) => `<option value="${v}" ${String(st.notify.eventMin ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <label class="opt row" style="justify-content:space-between">알림 소리 ${sw('nSound', st.notify.sound, 'data-set="notify.sound"')}</label>
-      <button class="btn" data-s="testnoti" style="align-self:flex-start">${ic('bell', 15)}테스트 알림 보내기</button>
-    </div>
+  if (id === 'ai') {
+    const models = S.models || [];
+    const stat = S.aiStat ? `<div class="sbanner ${S.aiStat.ok ? 'ok' : 'err'}">${ic(S.aiStat.ok ? 'check' : 'help', 16)}<span>${esc(S.aiStat.message)}</span></div>` : '';
+    return sgroup('',
+      `<div class="sblock"><div class="steps2">
+        <div><b>1</b><span><a data-open="https://aistudio.google.com/apikey">Google AI Studio</a>에 구글 계정으로 로그인</span></div>
+        <div><b>2</b><span><b>Create API key</b>를 눌러 키 복사</span></div>
+        <div><b>3</b><span>아래에 붙여넣고 <b>연결 테스트</b></span></div>
+      </div>
+      <div class="row wrap"><button class="btn soft" data-open="https://aistudio.google.com/apikey">${ic('link', 15)}API 키 발급받기</button><button class="btn ghost" data-open="https://ai.google.dev/gemini-api/docs/rate-limits">무료 한도 보기</button></div></div>`)
+    + sgroup('연결',
+      srow('API 키', '이 컴퓨터의 키체인으로 암호화해서 저장돼요.', `<input class="inp" type="password" id="gk" data-set="ai.geminiKey" value="${esc(ai.geminiKey)}" placeholder="AIza…" spellcheck="false"><button class="btn icon" data-s="peek" data-tip="키 보기/숨기기">${ic('eye', 16)}</button>`)
+    + srow('모델', '연결 테스트를 누르면 쓸 수 있는 최신 무료 모델을 자동으로 골라요.', models.length ? `<select class="inp" data-set="ai.geminiModel">${[...new Set([ai.geminiModel, ...models])].map((m) => `<option ${m === ai.geminiModel ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>` : `<input class="inp" data-set="ai.geminiModel" value="${esc(ai.geminiModel)}">`, 'Google이 모델을 종료해도 앱이 알아서 다음 모델로 바꿔요.')
+    + srow('연결 테스트', ai.geminiKey ? '키와 모델이 잘 동작하는지 확인해요.' : '키를 붙여넣은 뒤 눌러 주세요.', `<button class="btn primary" data-s="testai">연결 테스트</button>`)
+    + (stat ? `<div class="sblock">${stat}</div>` : '')
+    + srow('AI 사용', '끄면 인터넷 없이 키워드 규칙으로만 분류해요.', sw('aiOn', ai.provider === 'gemini')))
+    + `<p class="snote">무료 등급은 분당·하루 호출 수에 한도가 있고, 보낸 내용이 Google 서비스 개선에 쓰일 수 있어요. 민감한 정보는 적지 않는 걸 권해요.</p>`;
+  }
 
-    <div class="card">
-      <h2>일반</h2>
-      <div class="row"><div class="field" style="flex:1"><label>이름</label><input class="inp" data-set="name" value="${esc(st.name)}" placeholder="보고 메시지에 들어가요"></div><div class="field" style="flex:1"><label>팀</label><input class="inp" data-set="team" value="${esc(st.team)}" placeholder="예: 상품기획팀"></div></div>
-      <label class="opt row" style="justify-content:space-between">반복 업무 자동 루틴 등록 <span class="row">${q('같은 할 일을 매일·평일·매주 같은 요일·매월 같은 날에 3번 넘게 적으면 자동으로 루틴으로 만들어요.')}${sw('sAuto', st.autoRoutine, 'data-set="autoRoutine"')}</span></label>
-      <label class="opt row" style="justify-content:space-between">못 끝낸 일 다음 날로 넘기기 <span class="row">${q('어제 못 끝낸 일이 오늘 목록으로 자동으로 넘어오고 "이월" 표시가 붙어요.')}${sw('sCarry', st.carryOver, 'data-set="carryOver"')}</span></label>
-      <label class="opt row" style="justify-content:space-between">창을 닫아도 백그라운드에서 실행 <span class="row">${q('창을 닫아도 메뉴 막대(Windows는 작업 표시줄 트레이)에 남아서 알림을 보내요. 완전히 끄려면 트레이 아이콘 → 종료.')}${sw('sBg', st.runInBackground, 'data-set="runInBackground"')}</span></label>
-      <div class="field"><label>화면 테마</label><div class="seg" id="themeSeg">${[['system', '시스템'], ['light', '라이트'], ['dark', '다크']].map(([k, l]) => `<button data-th="${k}" class="${st.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    </div>
+  if (id === 'calendar') {
+    const accs = st.accounts.map((a) => `<div class="sblock acc2" data-acc="${a.id}">
+        <div class="row"><span class="dot" data-c="${accColor(a)}"></span><input class="inp" data-acc-f="label" value="${esc(a.label || '')}" placeholder="이름 (예: 회사)" style="max-width:180px"><span class="muted small" style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(a.email || '')}</span><span class="badge ${a.connected ? 'green' : 'red'}">${a.connected ? '연결됨' : '연결 필요'}</span>${a.connected ? '' : '<button class="btn sm primary" data-s="reconnect">다시 연결</button>'}<button class="btn ghost sm" data-s="disc">해제</button></div>
+        <div class="row"><span class="muted small" style="width:64px">색</span><div class="colors">${COLORS.slice(0, 11).map((c) => `<button data-c="${c}" data-acc-color="${c}" class="${a.color === c ? 'on' : ''}"></button>`).join('')}</div></div>
+        <div class="row" style="align-items:flex-start"><span class="muted small" style="width:64px;padding-top:4px">캘린더</span><div class="cals" data-cals="${a.id}" style="flex:1">${S.calLists?.[a.id] ? S.calLists[a.id].map((c) => `<label><input type="checkbox" data-cal="${esc(c.id)}" ${(a.calendarIds || ['primary']).includes(c.id) || ((a.calendarIds || ['primary']).includes('primary') && c.primary) ? 'checked' : ''}>${esc(c.name)}${c.primary ? ' <span class="badge">기본</span>' : ''}</label>`).join('') : `<button class="btn sm" data-s="loadcals" ${a.connected ? '' : 'disabled'} style="align-self:flex-start">보여줄 캘린더 고르기</button>`}</div></div>
+        ${S.calLists?.[a.id] ? `<div class="row"><span class="muted small" style="width:64px">저장 위치</span><select class="inp" data-acc-f="writeCalendarId" style="max-width:280px">${S.calLists[a.id].filter((c) => c.writable).map((c) => `<option value="${esc(c.primary ? 'primary' : c.id)}" ${(a.writeCalendarId || 'primary') === (c.primary ? 'primary' : c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>` : ''}
+      </div>`).join('');
+    return sgroup('1단계 · Google Cloud 준비 (처음 한 번만, 약 5분)',
+      `<div class="sblock"><div class="steps2">
+        <div><b>1</b><span><a data-open="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">Google Calendar API</a>를 사용 설정</span></div>
+        <div><b>2</b><span><a data-open="https://console.cloud.google.com/auth/overview">OAuth 동의 화면</a>을 만들고 내 계정을 테스트 사용자로 추가</span></div>
+        <div><b>3</b><span><a data-open="https://console.cloud.google.com/apis/credentials">사용자 인증 정보</a> → OAuth 클라이언트 ID → <b>데스크톱 앱</b></span></div>
+      </div><a data-go="help" data-anchor="gcal" class="small">자세한 단계별 안내 보기 →</a></div>`
+      + srow('클라이언트 ID', '', `<input class="inp" data-set="google.clientId" value="${esc(st.google.clientId)}" placeholder="…apps.googleusercontent.com" spellcheck="false">`)
+      + srow('클라이언트 보안 비밀', '키체인으로 암호화해서 저장돼요.', `<input class="inp" type="password" data-set="google.clientSecret" value="${esc(st.google.clientSecret)}" placeholder="GOCSPX-…" spellcheck="false">`))
+    + sgroup('2단계 · 계정 연결', (accs || '<div class="sblock muted small">아직 연결된 계정이 없어요.</div>')
+      + `<div class="sblock"><div class="row"><input class="inp" id="accLabel" placeholder="계정 이름 (예: 개인, 회사)" style="flex:1"><button class="btn primary" data-s="connect">${ic('plus', 15)}구글 계정 연결</button></div><span class="muted small">버튼을 누르면 브라우저가 열려요. 로그인하고 허용한 뒤 앱으로 돌아오세요. 계정은 여러 개 연결할 수 있어요.</span></div>`);
+  }
 
-    ${updCard()}
+  if (id === 'notify') return sgroup('',
+      srow('새 일정 기본 알림', '일정을 만들 때 미리 정해지는 알림이에요.', `<select class="inp" data-set="notify.eventMin" data-num>${REMIND.map(([v, l]) => `<option value="${v}" ${String(st.notify.eventMin ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)
+    + srow('알림 소리', '', sw('nSound', st.notify.sound, 'data-set="notify.sound"'))
+    + srow('테스트 알림', '알림이 잘 뜨는지 확인해요.', `<button class="btn" data-s="testnoti">${ic('bell', 15)}보내기</button>`))
+    + `<p class="snote">Mac에서 알림이 안 뜨면 시스템 설정 → 알림 → 오늘정리에서 알림을 허용해 주세요. Windows는 설정 → 시스템 → 알림을 확인하세요.</p>`;
 
-    <div class="card">
-      <h2>카테고리 ${q('AI는 가능하면 이 목록에서 고르고, 맞는 게 없으면 새로 만들어요. 이름을 바꾸면 기존 할 일에도 반영돼요.')}</h2>
-      <div class="cats">${D.categories.map((c, i) => `<div class="row" data-cat-i="${i}"><span class="chip" data-c="${c.color}" style="width:12px;padding:0;height:12px;border-radius:50%;background:var(--c)"></span><input class="inp" data-cat-name value="${esc(c.name)}" style="flex:1"><div class="colors">${COLORS.map((k) => `<button data-c="${k}" data-cat-color="${k}" class="${c.color === k ? 'on' : ''}"></button>`).join('')}</div><button class="btn ghost sm icon" data-s="catdel">${ic('trash', 14)}</button></div>`).join('')}</div>
-      <button class="btn sm" data-s="catadd" style="align-self:flex-start">${ic('plus', 14)}카테고리 추가</button>
-    </div>
+  if (id === 'category') return sgroup('',
+      D.categories.map((c, i) => `<div class="srow" data-cat-i="${i}"><span class="dot" data-c="${c.color}"></span><input class="inp" data-cat-name value="${esc(c.name)}" style="width:160px;flex:none"><div class="colors" style="flex:1">${COLORS.map((k) => `<button data-c="${k}" data-cat-color="${k}" class="${c.color === k ? 'on' : ''}"></button>`).join('')}</div><button class="btn ghost sm icon" data-s="catdel" data-tip="카테고리 삭제">${ic('trash', 14)}</button></div>`).join('')
+      + `<div class="sblock"><button class="btn sm" data-s="catadd" style="align-self:flex-start">${ic('plus', 14)}카테고리 추가</button></div>`)
+    + `<p class="snote">이름을 바꾸면 기존 할 일과 루틴에도 바로 반영돼요.</p>`;
 
-    <div class="card">
-      <h2>데이터</h2>
-      <p class="small muted">모든 데이터는 이 컴퓨터에만 저장돼요. API 키와 구글 로그인 정보는 운영체제 키체인으로 암호화돼요.</p>
-      <div class="row wrap"><button class="btn" data-s="reveal">저장 폴더 열기</button><button class="btn" data-s="backup">${ic('copy', 15)}백업 데이터 복사</button></div>
-    </div>
-  </div></div>`;
+  if (id === 'update') return updCard();
+
+  if (id === 'data') return sgroup('',
+      srow('저장 폴더', 'Mac: ~/Library/Application Support/Oneul<br>Windows: %APPDATA%\\Oneul', `<button class="btn" data-s="reveal">폴더 열기</button>`)
+    + srow('백업', '할 일·회의록·설정을 복사해 메모장 등에 보관해요. API 키와 로그인 정보는 빠져요.', `<button class="btn" data-s="backup">${ic('copy', 15)}백업 복사</button>`))
+    + `<p class="snote">API 키와 구글 로그인 정보는 운영체제 키체인으로 암호화돼요. AI 기능을 쓸 때만 해당 텍스트가 Google Gemini로 전송돼요.</p>`;
+  return '';
 }
 $('#v-settings').addEventListener('input', (e) => {
   const el = e.target;
@@ -1163,6 +1207,7 @@ $('#v-settings').addEventListener('change', (e) => {
   if (el.dataset.accF === 'writeCalendarId') { const a = D.settings.accounts.find((x) => x.id === el.closest('[data-acc]').dataset.acc); a.writeCalendarId = el.value; save(); }
 });
 $('#v-settings').addEventListener('click', async (e) => {
+  const tb = e.target.closest('[data-stab]'); if (tb) { S.stab = tb.dataset.stab; return renderSettings(); }
   const o = e.target.closest('[data-open]'); if (o) return api.open(o.dataset.open);
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); setTimeout(() => $('#' + g.dataset.anchor)?.scrollIntoView({ behavior: 'smooth' }), 50); return; }
   const th = e.target.closest('[data-th]'); if (th) { D.settings.theme = th.dataset.th; save(); applyTheme(); return renderSettings(); }
@@ -1177,7 +1222,7 @@ $('#v-settings').addEventListener('click', async (e) => {
       const r = await api.testAI({ ...D.settings.ai, provider: 'gemini' });
       S.aiStat = r; if (r.models?.length) S.models = r.models;
       if (r.ok) { D.settings.ai.provider = 'gemini'; D.settings.ai.geminiModel = r.model; }
-      save(); renderSettings(); break;
+      save(); S.stabKeep = true; renderSettings(); break;
     }
     case 'connect': case 'reconnect': {
       if (!D.settings.google.clientId) return toast('먼저 OAuth 클라이언트 ID를 입력해 주세요');
@@ -1239,6 +1284,7 @@ function onUpdateState(st) {
   if ((st.status === 'available' || st.status === 'ready') && !S.updShown[st.status + st.version] && (!open || $('#updBar') || $('[data-u]'))) { S.updShown[st.status + st.version] = 1; updateModal(st); }
   if (S.updManual && prev === 'checking') {
     if (st.status === 'latest') toast(`최신 버전(${st.current})을 쓰고 있어요`);
+    if (st.status === 'none') toast('업데이트 정보를 찾지 못했어요. 배포처(GitHub 릴리스)를 확인해 주세요.', null, null, 7000);
     if (st.status === 'error') toast(st.error, null, null, 7000);
     S.updManual = false;
   }
@@ -1246,17 +1292,17 @@ function onUpdateState(st) {
 }
 api.on('update-state', onUpdateState);
 function updStatusText(st) {
-  return ({ dev: '개발 모드에서는 업데이트를 확인하지 않아요.', checking: '확인하는 중…', latest: '최신 버전이에요.', available: `새 버전 ${st.version}이 있어요.`, downloading: `받는 중… ${st.percent || 0}%`, ready: `${st.version} 설치 준비 완료. 다시 시작하면 설치돼요.`, error: st.error || '확인하지 못했어요.' })[st.status] || '아직 확인하지 않았어요.';
+  return ({ dev: '개발 모드에서는 업데이트를 확인하지 않아요.', checking: '확인하는 중…', latest: '최신 버전이에요.', none: '업데이트 정보를 찾지 못했어요. 배포처를 확인해 주세요.', available: `새 버전 ${st.version}이 있어요.`, downloading: `받는 중… ${st.percent || 0}%`, ready: `${st.version} 설치 준비 완료. 다시 시작하면 설치돼요.`, error: st.error || '확인하지 못했어요.' })[st.status] || '아직 확인하지 않았어요.';
 }
 function updCard() {
   const st = S.upd;
-  const btn = st.status === 'available' ? `<button class="btn primary" data-s="updget">${st.canInstall ? '지금 업데이트' : '다운로드 페이지 열기'}</button>` : st.status === 'ready' ? '<button class="btn primary" data-s="updinstall">다시 시작해서 설치</button>' : `<button class="btn primary" data-s="updcheck" ${st.status === 'checking' || st.status === 'downloading' ? 'disabled' : ''}>업데이트 확인</button>`;
-  return `<div class="card" id="updCard">
-    <h2>앱 업데이트 ${q('새 버전이 나오면 알림 팝업이 떠요.\nWindows는 앱 안에서 받아서 설치까지 해요.\nMac은 다운로드 페이지가 열리면 새 dmg로 덮어쓰면 돼요. 데이터는 그대로 남아요.')}</h2>
-    <div class="row" style="gap:24px"><div><div class="statn" style="font-size:24px">${esc(st.current || S.version || '')}</div><span class="muted small">현재 버전</span></div><p class="small" style="flex:1;color:var(${st.status === 'error' ? '--red' : st.status === 'available' || st.status === 'ready' ? '--green-strong' : '--t-neutral'})">${esc(updStatusText(st))}${st.checkedAt ? `<br><span class="muted">마지막 확인 ${new Date(st.checkedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>` : ''}</p></div>
-    <div class="row wrap">${btn}<button class="btn" data-s="changelog">변경 내역 보기</button></div>
-    <label class="opt row" style="justify-content:space-between">자동으로 업데이트 확인 ${sw('sUpd', D.settings.autoUpdate !== false, 'data-set="autoUpdate"')}</label>
-  </div>`;
+  const btn = st.status === 'available' ? `<button class="btn primary" data-s="updget">${st.canInstall ? '지금 업데이트' : '다운로드 페이지 열기'}</button>` : st.status === 'ready' ? '<button class="btn primary" data-s="updinstall">다시 시작해서 설치</button>' : `<button class="btn primary" data-s="updcheck" ${st.status === 'checking' || st.status === 'downloading' ? 'disabled' : ''}>${st.status === 'checking' ? '<span class="spin"></span>확인 중' : '업데이트 확인'}</button>`;
+  const color = st.status === 'error' ? 'err' : st.status === 'available' || st.status === 'ready' ? 'ok' : '';
+  return `<div id="updCard">${sgroup('',
+      srow(`현재 버전 <span class="badge green">${esc(st.current || S.version || '')}</span>`, `<span class="${color}">${esc(updStatusText(st))}</span>${st.checkedAt ? ` · 마지막 확인 ${new Date(st.checkedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}`, btn)
+    + srow('자동으로 확인', '앱을 켤 때와 6시간마다 새 버전을 확인해요.', sw('sUpd', D.settings.autoUpdate !== false, 'data-set="autoUpdate"'))
+    + srow('변경 내역', '버전별로 바뀐 점을 봐요.', '<button class="btn" data-s="changelog">보기</button>'))}
+    <p class="snote">Windows는 앱 안에서 받아 설치까지 해요. Mac은 다운로드 페이지에서 새 dmg를 받아 응용 프로그램 폴더에 덮어쓰면 돼요. 데이터는 그대로 남아요.</p></div>`;
 }
 function changelogModal(fromVer) {
   const list = (window.CHANGELOG || []).filter((e) => !fromVer || cmpVer(e.version, fromVer) > 0);

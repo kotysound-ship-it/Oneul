@@ -78,7 +78,9 @@ svg { flex: none; }
 .main { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .top { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 14px 28px 10px; -webkit-app-region: drag; flex-wrap: wrap; }
 .top > * { -webkit-app-region: no-drag; }
-.top h1 { font-size: 22px; font-weight: 800; color: var(--t-strong); letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; -webkit-app-region: drag; }
+.top h1 { font-size: 22px; font-weight: 800; color: var(--t-strong); letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
+/* 창 이동 영역(drag) 안에서는 마우스오버가 안 되므로 설명 아이콘·버튼은 항상 no-drag */
+.q, [data-tip], button, input, select, textarea, label, a { -webkit-app-region: no-drag; }
 .top .sp { flex: 1; -webkit-app-region: drag; height: 32px; }
 .scroll { flex: 1; overflow: auto; padding: 4px 28px 40px; }
 .view { display: none; height: 100%; flex-direction: column; }
@@ -162,6 +164,7 @@ h1 .q { width: 18px; height: 18px; font-size: 12px; }
 .sum .msg { font-size: 13px; color: var(--t-neutral); font-weight: 600; }
 .add { display: flex; gap: 8px; align-items: center; padding: 8px 8px 8px 16px; background: var(--layer1); border: 1px solid var(--line-strong); border-radius: var(--r16); margin-bottom: 14px; transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
 .add:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 15%, transparent); }
+input[type=time], input[type=date] { cursor: pointer; }
 .add input { flex: 1; border: 0; outline: none; background: none; height: 40px; font-size: 15px; }
 .add input::placeholder { color: var(--t-alt); }
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -362,3 +365,42 @@ h1 .q { width: 18px; height: 18px; font-size: 12px; }
 .opt { min-height: 36px; }
 .top h1 { white-space: nowrap; }
 .note { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* ---------- 설정 (섹션 목록 + 한 섹션) ---------- */
+.setwrap { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; overflow: hidden; padding: 0 28px; }
+.setnav { display: flex; flex-direction: column; gap: 2px; overflow: auto; padding-bottom: 20px; }
+.setnav button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r8); background: none; color: var(--t-neutral); font-weight: 600; cursor: pointer; text-align: left; white-space: nowrap; transition: background .15s var(--ease), color .15s var(--ease); }
+.setnav button:hover { background: var(--layer2); color: var(--t); }
+.setnav button.on { background: var(--layer1); color: var(--t-strong); box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(0,0,0,.04); }
+.setnav button small { margin-left: auto; font-size: 11.5px; font-weight: 700; color: var(--t-alt); }
+.setnav button small.ok { color: var(--green-strong); }
+.setnav button small.new { color: #fff; background: var(--orange); padding: 1px 7px; border-radius: 99px; }
+.setbody { overflow: auto; padding-bottom: 48px; }
+.setbody > * { max-width: 760px; }
+.sethead { margin: 2px 0 4px; }
+.sethead h2 { font-size: 20px; font-weight: 800; color: var(--t-strong); letter-spacing: -0.02em; }
+.sethead p { color: var(--t-neutral); margin-top: 4px; }
+.sgroup { background: var(--layer1); border: 1px solid var(--line); border-radius: var(--r16); margin-top: 16px; overflow: hidden; }
+.sgroup > h3 { font-size: 13px; font-weight: 700; color: var(--t-alt); padding: 14px 20px 2px; }
+.srow, .sblock { padding: 14px 20px; border-top: 1px solid var(--line); }
+.sgroup > :first-child, .sgroup > h3 + * { border-top: 0; }
+.srow { display: flex; align-items: center; gap: 16px; min-height: 64px; }
+.srow .lab { flex: 1; min-width: 0; }
+.srow .lab b { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--t-strong); }
+.srow .lab small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.5; color: var(--t-alt); }
+.srow .lab small .ok { color: var(--green-strong); font-weight: 600; } .srow .lab small .err { color: var(--red); font-weight: 600; }
+.srow .ctl { flex: none; display: flex; align-items: center; gap: 8px; }
+.srow .ctl .inp { width: 280px; }
+.sblock { display: flex; flex-direction: column; gap: 12px; }
+.sblock a, .snote a { color: var(--green-strong); font-weight: 700; cursor: pointer; text-decoration: none; }
+.snote { font-size: 12.5px; color: var(--t-alt); line-height: 1.6; margin: 10px 4px 0; }
+.sbanner { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r8); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.sbanner.ok { background: var(--green-bg); color: var(--green-strong); } .sbanner.err { background: var(--red-bg); color: var(--red); }
+.steps2 { display: flex; flex-direction: column; gap: 8px; }
+.steps2 > div { display: flex; gap: 10px; align-items: center; font-size: 13.5px; color: var(--t); }
+.steps2 > div > b:first-child { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--green-bg); color: var(--green-strong); font-size: 12px; }
+.dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.acc2 .inp { height: 34px; }
+.srow[data-cat-i] { min-height: 52px; padding-block: 8px; }
+.srow[data-cat-i] .inp { height: 34px; }
+@media (max-width: 1180px) { .setwrap { grid-template-columns: 180px minmax(0, 1fr); gap: 20px; } .srow .ctl .inp { width: 220px; } }

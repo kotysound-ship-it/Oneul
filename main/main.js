@@ -33,6 +33,35 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } });
+  // 개발·테스트용: 모든 화면의 ? 아이콘에 실제로 마우스를 올려 설명이 뜨는지 검사
+  if (process.env.DAYLOG_TIPTEST) {
+    win.webContents.on('did-finish-load', async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const views = ['today', 'calendar', 'meeting', 'history', 'pomodoro', 'settings', 'help'];
+      const fails = []; let total = 0;
+      await wait(800);
+      const tabs = ['general', 'ai', 'calendar', 'notify', 'category', 'update', 'data'];
+      const plan = views.flatMap((v) => v === 'settings' && tabs.length ? tabs.map((t) => [v, t]) : [[v, null]]);
+      for (const [v, t] of plan) {
+        await win.webContents.executeJavaScript(`document.querySelector('[data-view="${v}"]').click(); ${t ? `document.querySelector('[data-stab="${t}"]')?.click();` : ''} document.querySelector('#repToggle') && !document.querySelector('#repToggle').checked && document.querySelector('#repToggle').click();`);
+        await wait(500);
+        const n = await win.webContents.executeJavaScript(`document.querySelectorAll('.view.on .q').length`);
+        for (let i = 0; i < n; i++) {
+          const r = await win.webContents.executeJavaScript(`(()=>{const q=document.querySelectorAll('.view.on .q')[${i}]; q.scrollIntoView({block:'center'}); const b=q.getBoundingClientRect(); return {x:Math.round(b.left+b.width/2), y:Math.round(b.top+b.height/2), tip:q.dataset.tip||'', vis:b.width>0}})()`);
+          if (!r.vis) continue;
+          total++;
+          win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 300 });
+          await wait(60);
+          win.webContents.sendInputEvent({ type: 'mouseMove', x: r.x, y: r.y });
+          await wait(160);
+          const ok = await win.webContents.executeJavaScript(`document.querySelector('#tip').classList.contains('on') && document.querySelector('#tip').textContent.length > 5`);
+          if (!ok || !r.tip) fails.push(`${v}${t ? '/' + t : ''} #${i}: ${r.tip.slice(0, 30) || '(설명 없음)'}`);
+        }
+      }
+      console.log(JSON.stringify({ total, fails }));
+      quitting = true; app.quit();
+    });
+  }
   if (process.env.DAYLOG_SHOT) {
     win.webContents.on('did-finish-load', async () => {
       const views = (process.env.DAYLOG_VIEWS || 'today').split(',');

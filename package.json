@@ -1,7 +1,7 @@
 {
   "name": "oneul",
   "productName": "Oneul",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "오늘정리 — 날짜별 할 일, AI 자동 분류·우선순위, 루틴, 구글 캘린더 연동, 알림, 뽀모도로 타이머를 갖춘 데스크톱 플래너",
   "main": "main/main.js",
   "author": "Oneul",

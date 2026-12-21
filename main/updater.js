@@ -37,15 +37,15 @@ function init(opts) {
   updater.on('update-not-available', () => set({ status: 'latest', checkedAt: Date.now() }));
   updater.on('download-progress', (p) => set({ status: 'downloading', percent: Math.round(p.percent || 0) }));
   updater.on('update-downloaded', (i) => set({ status: 'ready', version: i.version, notes: notesText(i.releaseNotes) || state.notes }));
-  // 아직 릴리스가 없으면 오류가 아니라 '최신'으로 본다
-  const onErr = (e) => NO_RELEASE.test(String(e?.message || e)) ? set({ status: 'latest', checkedAt: Date.now() }) : set({ status: 'error', error: friendly(e), checkedAt: Date.now() });
+  // 릴리스를 못 찾으면(없거나 비공개 저장소) 빨간 오류 대신 '정보를 찾지 못했어요'로 알린다
+  const onErr = (e) => NO_RELEASE.test(String(e?.message || e)) ? set({ status: 'none', checkedAt: Date.now() }) : set({ status: 'error', error: friendly(e), checkedAt: Date.now() });
   updater.on('error', onErr);
 }
 
 async function check() {
   if (!updater) { set({ status: 'dev' }); return state; }
   if (['checking', 'downloading'].includes(state.status)) return state;
-  try { await updater.checkForUpdates(); } catch (e) { if (NO_RELEASE.test(String(e?.message || e))) set({ status: 'latest', checkedAt: Date.now() }); else set({ status: 'error', error: friendly(e), checkedAt: Date.now() }); }
+  try { await updater.checkForUpdates(); } catch (e) { if (NO_RELEASE.test(String(e?.message || e))) set({ status: 'none', checkedAt: Date.now() }); else set({ status: 'error', error: friendly(e), checkedAt: Date.now() }); }
   return state;
 }
 
